@@ -191,6 +191,9 @@ class SiteContentController extends Controller
                 return back()->withErrors(['file' => 'Please upload a file for this media type.'])->withInput();
             }
             $stored = $this->storeGalleryFile($file, $type);
+            if (! is_array($stored) || empty($stored['file'])) {
+                return back()->withErrors(['file' => 'That file type is not allowed.'])->withInput();
+            }
             $filePath = $stored['file'];
             $thumbPath = $stored['thumb'];
         } elseif (in_array($type, GalleryEmbed::urlTypes(), true)) {
@@ -238,6 +241,9 @@ class SiteContentController extends Controller
 
         if ($request->hasFile('file') && $request->file('file')->isValid()) {
             $stored = $this->storeGalleryFile($request->file('file'), $type);
+            if (! is_array($stored) || empty($stored['file'])) {
+                return back()->withErrors(['file' => 'That file type is not allowed.'])->withInput();
+            }
             $filePath = $stored['file'];
             $thumbPath = $stored['thumb'];
         } elseif (in_array($type, GalleryEmbed::urlTypes(), true)) {
@@ -313,8 +319,21 @@ class SiteContentController extends Controller
             if ($pair) {
                 return $pair;
             }
+
+            return null;
         }
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+        $allowed = [
+            'video' => ['mp4', 'webm', 'mov'],
+            'audio' => ['mp3', 'm4a', 'wav', 'ogg'],
+        ];
+        $original = strtolower((string) $file->getClientOriginalName());
+        if (! isset($allowed[$type]) || strpos($original, '.php') !== false || strpos($original, '.phtml') !== false || strpos($original, '.phar') !== false) {
+            return null;
+        }
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        if (! in_array($ext, $allowed[$type], true)) {
+            return null;
+        }
         $name = 'gallery_' . $type . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
         $file->move($dir, $name);
 
