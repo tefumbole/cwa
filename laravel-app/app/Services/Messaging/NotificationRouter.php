@@ -84,9 +84,17 @@ class NotificationRouter
             return ['success' => true, 'skipped' => true, 'provider' => 'none'];
         }
 
+        $gate = $this->otpSendGate($phone, $purpose);
+        if (empty($gate['ok'])) {
+            return [
+                'success' => false,
+                'error' => 'A code was already sent. Wait 10 minutes before requesting another.',
+                'provider' => 'none',
+            ];
+        }
+
         $message = WhatsAppMessage::otpMessage($otp, $purpose, $expiresMinutes);
-        $message = LetterReference::applyToMessage($message, 'whatsapp');
-        $serial = LetterReference::extractFromText($message) ?: WhatsAppMessage::otpPurposeLabel($purpose);
+        $serial = WhatsAppMessage::otpPurposeLabel($purpose);
         $purposeLabel = WhatsAppMessage::otpPurposeLabel($purpose);
         $minutes = max(1, (int) $expiresMinutes);
 
@@ -106,6 +114,12 @@ class NotificationRouter
                 $result['provider'] = 'twilio';
 
                 if (! empty($result['success']) || ! $this->twilioFallbackWasender()) {
+                    if (! empty($result['success'])) {
+                        $this->otpSendNote($gate);
+                    } else {
+                        $this->otpSendRelease($gate);
+                    }
+
                     return $result;
                 }
 
@@ -123,8 +137,13 @@ class NotificationRouter
             }
         }
 
-        $result = $this->wasender->sendTextRaw($phone, $message);
+        $result = $this->wasender->sendTextRaw($phone, $message, false);
         $result['provider'] = 'wasender';
+        if (! empty($result['success'])) {
+            $this->otpSendNote($gate);
+        } else {
+            $this->otpSendRelease($gate);
+        }
 
         return $result;
     }
@@ -398,5 +417,47 @@ class NotificationRouter
         }
 
         return rtrim(mb_substr($text, 0, $max - 1)).'…';
+    }
+
+    protected function otpSendGate($phone, $purpose)
+    {
+        if (stripos((string) $purpose, 'ARTX') !== false) {
+            return ['ok' => false];
+        }
+        $digits = preg_replace('/\D/', '', (string) $phone);
+        $tail = strlen($digits) >= 9 ? substr($digits, -9) : $digits;
+        $limitKey = 'wa-otp-once:'.substr(sha1($tail.'|'.$purpose), 0, 20);
+        $hourKey = 'wa-otp-hour:'.substr(sha1($tail), 0, 20);
+        $siteKey = 'wa-otp-site';
+        if ($tail === '') {
+            return ['ok' => true, 'tail' => '', 'limitKey' => '', 'hourKey' => '', 'siteKey' => $siteKey, 'sent' => 0];
+        }
+        $sent = (int) \Illuminate\Support\Facades\Cache::get($hourKey, 0);
+        $siteCount = (int) \Illuminate\Support\Facades\Cache::get($siteKey, 0);
+        if ($sent >= 3 || $siteCount >= 12) {
+            return ['ok' => false];
+        }
+        if (! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(10))) {
+            return ['ok' => false];
+        }
+
+        return ['ok' => true, 'tail' => $tail, 'limitKey' => $limitKey, 'hourKey' => $hourKey, 'siteKey' => $siteKey, 'sent' => $sent];
+    }
+
+    protected function otpSendNote(array $gate)
+    {
+        if (empty($gate['tail'])) {
+            return;
+        }
+        \Illuminate\Support\Facades\Cache::put($gate['hourKey'], ((int) $gate['sent']) + 1, now()->addMinutes(30));
+        $site = (int) \Illuminate\Support\Facades\Cache::get($gate['siteKey'], 0);
+        \Illuminate\Support\Facades\Cache::put($gate['siteKey'], $site + 1, now()->addMinutes(10));
+    }
+
+    protected function otpSendRelease(array $gate)
+    {
+        if (! empty($gate['limitKey'])) {
+            \Illuminate\Support\Facades\Cache::forget($gate['limitKey']);
+        }
     }
 }

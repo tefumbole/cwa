@@ -227,15 +227,15 @@ Route::middleware(['beyond.auth', 'beyond.otp'])->group(function () {
 
 // Beyond public portal auth (otp, forgot-password, profile — login registered after Auth::routes)
 Route::get('/otp-verification', 'BeyondAuthController@showOtp')->name('beyond.otp');
-Route::post('/otp-verification', 'BeyondAuthController@verifyOtp');
-Route::post('/otp-verification/resend', 'BeyondAuthController@resendOtp');
+Route::post('/otp-verification', 'BeyondAuthController@verifyOtp')->middleware('throttle:10,10');
+Route::post('/otp-verification/resend', 'BeyondAuthController@resendOtp')->middleware('throttle:3,10');
 Route::get('/forgot-password', 'BeyondAuthController@showForgotPassword')->name('beyond.forgot');
 Route::post('/forgot-password', 'BeyondAuthController@requestPasswordReset');
 Route::post('/forgot-password/confirm', 'BeyondAuthController@confirmPasswordReset');
 Route::get('/staff-otp-login', 'StaffPhoneAuthController@show')->name('staff.otp.login');
-Route::post('/staff-otp-login', 'StaffPhoneAuthController@requestOtp');
-Route::post('/staff-otp-login/verify', 'StaffPhoneAuthController@verifyOtp');
-Route::post('/staff-otp-login/resend', 'StaffPhoneAuthController@resendOtp');
+Route::post('/staff-otp-login', 'StaffPhoneAuthController@requestOtp')->middleware('throttle:3,10');
+Route::post('/staff-otp-login/verify', 'StaffPhoneAuthController@verifyOtp')->middleware('throttle:10,10');
+Route::post('/staff-otp-login/resend', 'StaffPhoneAuthController@resendOtp')->middleware('throttle:3,10');
 Route::get('/staff-set-password', 'StaffPhoneAuthController@showSetPassword')->name('staff.set-password');
 Route::post('/staff-set-password', 'StaffPhoneAuthController@storeSetPassword');
 Route::get('/complete-profile', 'BeyondAuthController@showCompleteProfile')->middleware('beyond.auth');
@@ -356,7 +356,7 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
     // Auth::routes already registers POST /logout → LoginController@logout (overridden).
 	Route::get('/otp/screen', 'HomeController@otpCheck')->name('check.otp');
 	Route::post('/otp/screen/store', 'HomeController@otpCheckStore')->name('check.otp.store');
-	Route::post('/otp/screen/resend', 'HomeController@otpResend')->name('check.otp.resend');
+	Route::post('/otp/screen/resend', 'HomeController@otpResend')->middleware('throttle:3,10')->name('check.otp.resend');
     Route::get('/admin', 'HomeController@index');
 
     // Site Content management (Admin/Owner) — reorder public + side menus

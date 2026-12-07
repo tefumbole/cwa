@@ -53,7 +53,7 @@ class BeyondWasenderService
     /**
      * Direct WasenderAPI send (used only as NotificationRouter fallback).
      */
-    public function sendTextRaw($phone, $message)
+    public function sendTextRaw($phone, $message, $stampReference = true)
     {
         if (! $this->isConfigured()) {
             if (app()->environment('local')) {
@@ -75,7 +75,9 @@ class BeyondWasenderService
 
             $this->throttleSend();
 
-            $message = \App\Support\LetterReference::applyToMessage((string) $message, 'whatsapp');
+            if ($stampReference) {
+                $message = \App\Support\LetterReference::applyToMessage((string) $message, 'whatsapp');
+            }
 
             $base = rtrim(config('services.whatsapp.wasender_base_url', 'https://wasenderapi.com/api'), '/');
             $url = $base.'/send-message';
