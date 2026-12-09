@@ -475,5 +475,6 @@
     document.querySelectorAll('[data-countdown]').forEach(bindCountdown);
 })();
 </script>
+@include('partials.christmas_santa')
 </body>
 </html>

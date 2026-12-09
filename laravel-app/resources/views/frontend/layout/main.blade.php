@@ -462,5 +462,6 @@
     }
 </script>
 @include('components.whatsapp_phone_script')
+@include('partials.christmas_santa')
 </body>
 </html>

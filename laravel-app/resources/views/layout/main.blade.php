@@ -4106,5 +4106,6 @@
         @if(auth()->check())
             <script src="{{ asset('public/js/phone-holder-lookup.js') }}"></script>
         @endif
-      </body>
+      @include('partials.christmas_santa')
+</body>
     </html>
