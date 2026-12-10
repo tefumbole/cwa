@@ -1,1 +1,1 @@
-export const APP_VERSION = 'CWA_ERP_V4.8.8';
+export const APP_VERSION = 'CWA_ERP_V4.9.0';
