@@ -111,6 +111,15 @@ class Controller extends BaseController
 
     private function wasenderApiRequest($method, $path, $payload = null)
     {
+        if (\App\Services\Mai\MaiApiSend::enabled() && $path === '/send-message' && strtoupper($method) === 'POST') {
+            $sent = \App\Services\Mai\MaiApiSend::send(is_array($payload) ? $payload : []);
+            if (empty($sent['success'])) {
+                throw new \Exception(isset($sent['error']) ? $sent['error'] : 'Whats MAI did not send the message.');
+            }
+
+            return ['success' => true, 'data' => ['msgId' => isset($sent['msg_id']) ? $sent['msg_id'] : null]];
+        }
+
         $curl = curl_init();
         $options = [
             CURLOPT_URL => $this->wasenderBaseUrl() . $path,
@@ -198,6 +207,15 @@ class Controller extends BaseController
 
     protected function wasenderUploadLocalFile($path)
     {
+        if (\App\Services\Mai\MaiApiSend::enabled()) {
+            $url = \App\Services\Mai\MaiApiSend::publish($path, basename($path));
+            if ($url === '') {
+                throw new \Exception('The file could not be read.');
+            }
+
+            return $url;
+        }
+
         $this->assertWasenderConfigured();
 
         if (!is_file($path)) {
@@ -337,7 +355,7 @@ class Controller extends BaseController
         return 'document';
     }
 
-    public function wasenderAttachment($path, $lims_customer_data, $wa_path, $fileName)
+    public function wasenderAttachment($path, $lims_customer_data, $wa_path, $fileName, $caption = null)
     {
         $this->delayWasenderTextToDocument();
         $this->throttleWhatsAppSend();
@@ -352,7 +370,7 @@ class Controller extends BaseController
         $payload = [
             'to' => $phone,
             'fileName' => $fileName,
-            'text' => $fileName,
+            'text' => ($caption !== null && $caption !== '') ? $caption : $fileName,
         ];
 
         switch ($type) {
@@ -631,7 +649,7 @@ class Controller extends BaseController
         return $this->sendUltraMsgDocumentRequest($path, $phone, $filename);
     }
 
-    protected function sendWhatsAppDocumentToPhone($phone, $path, $filename, $publicUrl = null)
+    protected function sendWhatsAppDocumentToPhone($phone, $path, $filename, $publicUrl = null, $caption = null)
     {
         if (! $this->whatsappMessagingEnabled()) {
             \Log::info('[whatsapp] messaging disabled — skip document');
@@ -645,7 +663,7 @@ class Controller extends BaseController
             }
 
             $recipient = (object) ['phone_number' => $phone];
-            return $this->wasenderAttachment($path, $recipient, $publicUrl, $filename);
+            return $this->wasenderAttachment($path, $recipient, $publicUrl, $filename, $caption);
         }
 
         $service = $this->whatsappServiceName();

@@ -23,6 +23,10 @@ class BeyondWasenderService
 
     public function isConfigured()
     {
+        if (\App\Services\Mai\MaiApiSend::enabled()) {
+            return true;
+        }
+
         $key = config('services.whatsapp.wasender_api_key');
         $session = config('services.whatsapp.wasender_session_id');
 
@@ -55,6 +59,15 @@ class BeyondWasenderService
      */
     public function sendTextRaw($phone, $message, $stampReference = true)
     {
+        if (\App\Services\Mai\MaiApiSend::enabled()) {
+            $to = $this->formatPhone($phone);
+            if (! $to) {
+                return ['success' => false, 'error' => 'Invalid WhatsApp number'];
+            }
+
+            return \App\Services\Mai\MaiApiSend::send(['to' => $to, 'text' => (string) $message]);
+        }
+
         if (! $this->isConfigured()) {
             if (app()->environment('local')) {
                 \Log::info('[beyond-whatsapp] Wasender not configured — message: '.$message);
@@ -168,6 +181,28 @@ class BeyondWasenderService
      */
     public function sendDocument($phone, $localPath, $fileName = null, $caption = null)
     {
+        if (\App\Services\Mai\MaiApiSend::enabled()) {
+            if (! is_file($localPath)) {
+                return ['success' => false, 'error' => 'Document file not found.'];
+            }
+            $to = $this->formatPhone($phone);
+            if (! $to) {
+                return ['success' => false, 'error' => 'Invalid WhatsApp number'];
+            }
+            $name = $fileName ?: basename($localPath);
+            $url = \App\Services\Mai\MaiApiSend::publish($localPath, $name);
+            if ($url === '') {
+                return ['success' => false, 'error' => 'The file could not be read.'];
+            }
+
+            return \App\Services\Mai\MaiApiSend::send([
+                'to' => $to,
+                'text' => $caption !== null && $caption !== '' ? (string) $caption : (string) $name,
+                'documentUrl' => $url,
+                'fileName' => (string) $name,
+            ]);
+        }
+
         if (! $this->isConfigured()) {
             if (app()->environment('local')) {
                 \Log::info('[beyond-whatsapp] Wasender not configured — skip document', [
